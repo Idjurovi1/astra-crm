@@ -76,6 +76,8 @@ The tests also run in GitHub Actions on every push (`.github/workflows/ci.yml`).
 
 All endpoints are under `/api` and, apart from auth, need a logged-in session.
 
+Interactive documentation (Swagger UI, from `openapi.yaml`) is at **`/api/docs`**, e.g. https://astra-crm.onrender.com/api/docs.
+
 | Method | Path | Description |
 | --- | --- | --- |
 | POST | `/auth/register`, `/auth/login`, `/auth/logout` | Account and session |

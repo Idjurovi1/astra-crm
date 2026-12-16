@@ -6,6 +6,9 @@ const PgSession = require('connect-pg-simple')(session);
 const path = require('path');
 const fs = require('fs');
 
+const swaggerUi = require('swagger-ui-express');
+const YAML = require('yamljs');
+
 const db = require('./db');
 const { requireAuth } = require('./middleware/auth');
 
@@ -55,6 +58,8 @@ api.use('/projects', requireAuth, require('./routes/projects'));
 api.use('/tasks', requireAuth, require('./routes/tasks'));
 api.use('/invoices', requireAuth, require('./routes/invoices'));
 api.use((req, res) => res.status(404).json({ error: 'Not found' }));
+// API documentation (Swagger UI)
+app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(YAML.load(path.join(__dirname, 'openapi.yaml'))));
 app.use('/api', api);
 
 // Serve the built React client and let it handle its own routes

@@ -1,0 +1,175 @@
+openapi: 3.0.3
+info:
+  title: Astra CRM API
+  version: 1.0.0
+  description: |
+    API for a small agency CRM: clients, projects, tasks and invoices.
+    Every route except /health and /auth/register|login needs a logged-in session (cookie `astra.sid`).
+    Each user only ever sees their own data.
+servers: [ { url: /api } ]
+security: [ { session: [] } ]
+tags:
+  - { name: Auth }
+  - { name: Dashboard }
+  - { name: Clients }
+  - { name: Projects }
+  - { name: Tasks }
+  - { name: Invoices }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: astra.sid }
+  parameters:
+    id: { name: id, in: path, required: true, schema: { type: integer } }
+  responses:
+    BadRequest: { description: Validation failed, content: { application/json: { schema: { $ref: '#/components/schemas/Errors' } } } }
+    Unauthorized: { description: Not logged in, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    NotFound: { description: Not found (or not yours), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  schemas:
+    Error: { type: object, properties: { error: { type: string } } }
+    Errors: { type: object, properties: { errors: { type: array, items: { type: string } } } }
+    User:
+      type: object
+      properties: { id: { type: integer }, email: { type: string }, name: { type: string }, company: { type: string, nullable: true }, created_at: { type: string, format: date-time } }
+    Client:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string, maxLength: 150 }
+        contact: { type: string, nullable: true }
+        email: { type: string, nullable: true }
+        phone: { type: string, nullable: true }
+        notes: { type: string, nullable: true }
+    Project:
+      type: object
+      properties:
+        id: { type: integer }
+        client_id: { type: integer }
+        name: { type: string, maxLength: 150 }
+        status: { type: string, enum: [lead, active, on_hold, done] }
+        budget: { type: number, nullable: true }
+        due_date: { type: string, format: date, nullable: true }
+    Task:
+      type: object
+      properties:
+        id: { type: integer }
+        project_id: { type: integer }
+        title: { type: string, maxLength: 200 }
+        done: { type: boolean }
+        due_date: { type: string, format: date, nullable: true }
+    InvoiceItem:
+      type: object
+      required: [description, quantity, unit_price]
+      properties: { description: { type: string }, quantity: { type: number, minimum: 0, exclusiveMinimum: true }, unit_price: { type: number, minimum: 0 } }
+    Invoice:
+      type: object
+      properties:
+        id: { type: integer }
+        number: { type: string, example: 2026-001 }
+        client_id: { type: integer }
+        client_name: { type: string }
+        status: { type: string, enum: [draft, sent, paid], description: 'draft → sent → paid (sent can go back to draft)' }
+        issue_date: { type: string, format: date }
+        due_date: { type: string, format: date }
+        total: { type: number }
+        overdue: { type: boolean }
+        items: { type: array, items: { $ref: '#/components/schemas/InvoiceItem' } }
+paths:
+  /health:
+    get: { tags: [Auth], summary: Health check, security: [], responses: { '200': { description: OK } } }
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Create an account and log in
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [email, password, name], properties: { email: { type: string }, password: { type: string, minLength: 8 }, name: { type: string }, company: { type: string } } } } }
+      responses: { '201': { description: Registered, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }, '400': { $ref: '#/components/responses/BadRequest' }, '409': { description: Email already registered } }
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in (rate limited, 10 tries per 15 minutes)
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [email, password], properties: { email: { type: string }, password: { type: string } } } } }
+      responses: { '200': { description: Logged in, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }, '401': { description: Incorrect email or password }, '429': { description: Too many attempts } }
+  /auth/logout:
+    post: { tags: [Auth], summary: Log out, responses: { '204': { description: Logged out } } }
+  /auth/me:
+    get: { tags: [Auth], summary: Current user, responses: { '200': { description: User, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }, '401': { $ref: '#/components/responses/Unauthorized' } } }
+  /dashboard:
+    get: { tags: [Dashboard], summary: 'Counts, money (paid this year, outstanding, overdue), overdue invoices, upcoming tasks, project pipeline', responses: { '200': { description: Dashboard data }, '401': { $ref: '#/components/responses/Unauthorized' } } }
+  /clients:
+    get:
+      tags: [Clients]
+      summary: List clients with project count and unpaid balance
+      parameters: [ { name: q, in: query, schema: { type: string }, description: Search by name, contact or email } ]
+      responses: { '200': { description: Clients, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Client' } } } } }, '401': { $ref: '#/components/responses/Unauthorized' } }
+    post:
+      tags: [Clients]
+      summary: Create a client
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Client' } } } }
+      responses: { '201': { description: Created }, '400': { $ref: '#/components/responses/BadRequest' } }
+  /clients/{id}:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    get: { tags: [Clients], summary: One client with projects and invoices, responses: { '200': { description: Client }, '404': { $ref: '#/components/responses/NotFound' } } }
+    put: { tags: [Clients], summary: Update a client, requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/Client' } } } }, responses: { '200': { description: Updated }, '400': { $ref: '#/components/responses/BadRequest' }, '404': { $ref: '#/components/responses/NotFound' } } }
+    delete: { tags: [Clients], summary: Delete a client, responses: { '204': { description: Deleted }, '404': { $ref: '#/components/responses/NotFound' } } }
+  /projects:
+    get:
+      tags: [Projects]
+      summary: List projects with client name and task progress
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [lead, active, on_hold, done] } }
+        - { name: client_id, in: query, schema: { type: integer } }
+      responses: { '200': { description: Projects, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Project' } } } } } }
+    post:
+      tags: [Projects]
+      summary: Create a project for one of your clients
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Project' } } } }
+      responses: { '201': { description: Created }, '400': { $ref: '#/components/responses/BadRequest' } }
+  /projects/{id}:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    get: { tags: [Projects], summary: One project with its tasks, responses: { '200': { description: Project }, '404': { $ref: '#/components/responses/NotFound' } } }
+    put: { tags: [Projects], summary: Update a project, requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/Project' } } } }, responses: { '200': { description: Updated }, '400': { $ref: '#/components/responses/BadRequest' }, '404': { $ref: '#/components/responses/NotFound' } } }
+    delete: { tags: [Projects], summary: Delete a project, responses: { '204': { description: Deleted }, '404': { $ref: '#/components/responses/NotFound' } } }
+  /projects/{id}/tasks:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      tags: [Tasks]
+      summary: Add a task to a project
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [title], properties: { title: { type: string }, due_date: { type: string, format: date } } } } } }
+      responses: { '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Task' } } } }, '400': { $ref: '#/components/responses/BadRequest' }, '404': { $ref: '#/components/responses/NotFound' } }
+  /tasks:
+    get:
+      tags: [Tasks]
+      summary: Your tasks across all projects
+      parameters: [ { name: open, in: query, schema: { type: boolean }, description: 'true = only open, false = only done' } ]
+      responses: { '200': { description: Tasks, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Task' } } } } } }
+  /tasks/{id}:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    patch:
+      tags: [Tasks]
+      summary: Update a task (title, done, due_date)
+      requestBody: { content: { application/json: { schema: { type: object, properties: { title: { type: string }, done: { type: boolean }, due_date: { type: string, format: date } } } } } }
+      responses: { '200': { description: Updated }, '400': { $ref: '#/components/responses/BadRequest' }, '404': { $ref: '#/components/responses/NotFound' } }
+    delete: { tags: [Tasks], summary: Delete a task, responses: { '204': { description: Deleted }, '404': { $ref: '#/components/responses/NotFound' } } }
+  /invoices:
+    get:
+      tags: [Invoices]
+      summary: List invoices with totals and overdue flag
+      parameters: [ { name: status, in: query, schema: { type: string, enum: [draft, sent, paid] } } ]
+      responses: { '200': { description: Invoices, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Invoice' } } } } } }
+    post:
+      tags: [Invoices]
+      summary: Create an invoice with items (number like 2026-001 is generated)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [client_id, items], properties: { client_id: { type: integer }, issue_date: { type: string, format: date }, due_date: { type: string, format: date }, items: { type: array, items: { $ref: '#/components/schemas/InvoiceItem' } } } } } }
+      responses: { '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Invoice' } } } }, '400': { $ref: '#/components/responses/BadRequest' } }
+  /invoices/{id}:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    get: { tags: [Invoices], summary: One invoice with items, responses: { '200': { description: Invoice, content: { application/json: { schema: { $ref: '#/components/schemas/Invoice' } } } }, '404': { $ref: '#/components/responses/NotFound' } } }
+    put: { tags: [Invoices], summary: 'Update an invoice or move its status (draft → sent → paid)', responses: { '200': { description: Updated }, '400': { $ref: '#/components/responses/BadRequest' }, '404': { $ref: '#/components/responses/NotFound' } } }
+    delete: { tags: [Invoices], summary: Delete an invoice, responses: { '204': { description: Deleted }, '404': { $ref: '#/components/responses/NotFound' } } }
