@@ -1,4 +1,7 @@
-# Render Blueprint: the web service (API + built React client) and its PostgreSQL database
+# Render Blueprint for the Astra CRM web service (API + built React client).
+# Render's free plan allows one free PostgreSQL database per account, so Astra CRM shares the
+# database of the Codey Shop blueprint (codey-shop-db) and keeps its tables in its own schema, "astra".
+# With a paid plan or a separate account, add a `databases:` entry and point DATABASE_URL at it instead.
 services:
   - type: web
     name: astra-crm
@@ -12,11 +15,9 @@ services:
         value: production
       - key: SESSION_SECRET
         generateValue: true
+      - key: DB_SCHEMA
+        value: astra
       - key: DATABASE_URL
         fromDatabase:
-          name: astra-crm-db
+          name: codey-shop-db
           property: connectionString
-
-databases:
-  - name: astra-crm-db
-    plan: free

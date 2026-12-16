@@ -65,7 +65,8 @@ The tests also run in GitHub Actions on every push (`.github/workflows/ci.yml`).
 
 ## Deploying to Render
 
-1. Push the repo to GitHub. In Render choose **New → Blueprint** and pick the repo; `render.yaml` creates the web service and the database and generates `SESSION_SECRET`.
+1. Push the repo to GitHub. In Render choose **New → Blueprint** and pick the repo; `render.yaml` creates the web service and generates `SESSION_SECRET`.
+   Render's free plan allows only one free PostgreSQL database per account, so the Blueprint reuses the database of my other project (`codey-shop-db`) and keeps all Astra CRM tables in a separate schema (`DB_SCHEMA=astra`). With its own database, add a `databases:` entry and point `DATABASE_URL` at it.
 2. On the first start the server sees an empty database and creates the tables itself (`db/init.js`).
 3. Open the service URL and sign up.
 
