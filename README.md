@@ -1,5 +1,7 @@
 # Astra CRM
 
+**Live demo:** https://astra-crm.onrender.com (free Render instance: the first request after a quiet period can take up to a minute while it wakes up)
+
 A lightweight CRM for a small digital agency, built with **PostgreSQL, Express, React and Node.js (PERN)**. Keep clients, projects and tasks in one place, send numbered invoices, and see at a glance what has been paid, what is outstanding and what is overdue.
 
 Codecademy Full-Stack Engineer – final open-ended portfolio project.
